@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Garena de la Muerte FF</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b12;color:white;font-family:Arial,sans-serif}
+header{padding:22px;text-align:center;border-bottom:1px solid #123b60}
+.logo{font-size:27px;font-weight:900;color:#13baff;text-shadow:0 0 15px #087dff}
+main{max-width:480px;margin:35px auto;padding:20px}
+h1{text-align:center;font-size:27px}
+.sub{text-align:center;color:#8da4bd}
+.card{background:#101927;border:1px solid #164b77;border-radius:15px;padding:22px;margin-top:25px}
+input{width:100%;padding:14px;margin:8px 0;background:#080e19;border:1px solid #285078;border-radius:8px;color:white;font-size:15px}
+button{width:100%;padding:14px;margin-top:12px;border:0;border-radius:8px;background:#078de8;color:white;font-size:16px;font-weight:bold}
+button.secondary{background:#1a2b40}
+button:disabled{opacity:.5}
+#message{color:#58c9ff;text-align:center;min-height:25px}
+#account{display:none}
+.tournament{padding:13px;border:1px solid #23425d;border-radius:9px;margin-top:10px}
+small{color:#8da4bd}
+</style>
+</head>
+<body>
+<header><div class="logo">☠ GARENA DE LA MUERTE FF</div></header>
+<main>
+<h1>DOMINA LA ARENA</h1>
+<p class="sub">Compite. Demuestra tu nivel. Gana.</p>
+
+<section class="card" id="auth">
+<h2>Acceso de jugadores</h2>
+<input id="email" type="email" placeholder="Correo electrónico">
+<input id="password" type="password" placeholder="Contraseña">
+<button id="login">INICIAR SESIÓN</button>
+<button id="register" class="secondary">CREAR CUENTA</button>
+<p id="message"></p>
+</section>
+
+<section class="card" id="account">
+<h2>Bienvenido a la arena</h2>
+<p id="userEmail"></p>
+<p id="userRole"></p>
+<h3>TORNEOS DISPONIBLES</h3>
+<div id="tournaments">Inicia sesión para consultar los torneos.</div>
+<button id="logout" class="secondary">CERRAR SESIÓN</button>
+</section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://gelwkgvbvtvczkwvsryl.supabase.co";
+const SUPABASE_KEY = "sb_publishable_a497vrhaDeikOTaVtU-8RA_ND_0F8Yb";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+async function showAccount(user) {
+  $("auth").style.display = "none";
+  $("account").style.display = "block";
+  $("userEmail").textContent = user.email;
+
+  const {data: profile} = await db
+    .from("profiles")
+    .select("role, username")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  $("userRole").textContent =
+    profile?.role === "admin"
+      ? "ADMINISTRADOR PRINCIPAL"
+      : "JUGADOR";
+
+  const {data, error} = await db
+    .from("tournaments")
+    .select("id,name,description,status,start_at,prize")
+    .in("status", ["approved","open","in_progress","completed"]);
+
+  $("tournaments").innerHTML = "";
+
+  if (error) {
+    $("tournaments").textContent = "No se pudieron cargar los torneos.";
+    return;
+  }
+
+  if (!data?.length) {
+    $("tournaments").textContent = "Todavía no hay torneos publicados.";
+    return;
+  }
+
+  data.forEach(t => {
+    const item = document.createElement("div");
+    item.className = "tournament";
+    const name = document.createElement("strong");
+    name.textContent = t.name;
+    const status = document.createElement("p");
+    status.textContent = "Estado: " + t.status;
+    const prize = document.createElement("small");
+    prize.textContent = "Premio: " + (t.prize || "Por anunciar");
+    item.append(name,status,prize);
+    $("tournaments").appendChild(item);
+  });
+}
+
+$("login").onclick = async () => {
+  const {data,error} = await db.auth.signInWithPassword({
+    email: $("email").value.trim(),
+    password: $("password").value
+  });
+  $("message").textContent = error ? error.message : "Acceso correcto";
+  if(data.user) await showAccount(data.user);
+};
+
+$("register").onclick = async () => {
+  const {data,error} = await db.auth.signUp({
+    email: $("email").value.trim(),
+    password: $("password").value
+  });
+  $("message").textContent = error
+    ? error.message
+    : "Cuenta creada. Revisa tu correo si se solicita confirmación.";
+  if(data.session && data.user) await showAccount(data.user);
+};
+
+$("logout").onclick = async () => {
+  await db.auth.signOut();
+  $("account").style.display = "none";
+  $("auth").style.display = "block";
+  $("message").textContent = "Sesión cerrada.";
+};
+
+db.auth.getSession().then(({data}) => {
+  if(data.session) showAccount(data.session.user);
+});
+</script>
+</body>
+</html>
